@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="robots" content="noindex, nofollow" />
+  <!-- BOOK_META_START -->
+  <title>Mi Libro</title>
+  <meta name="apple-mobile-web-app-title" content="Mi Libro" />
+  <meta name="theme-color" content="#fbfaf7" id="meta-theme-color" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=1" />
+  <link rel="icon" type="image/png" href="./icons/favicon.png?v=1" />
+  <link rel="manifest" href="./manifest.json?v=1" />
+  <!-- BOOK_META_END -->
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Thin top reading progress line -->
+  <div id="top-progress-track" class="top-progress-track hidden" aria-hidden="true">
+    <div id="top-progress-fill" class="top-progress-fill"></div>
+  </div>
+
+  <!-- COVER VIEW: Tap the cover to read -->
+  <main id="cover-view" class="cover-view">
+    <div class="cover-top-actions">
+      <button id="cover-toc-btn" class="icon-btn" type="button" aria-label="Índice de capítulos" title="Índice">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="16" y2="12"></line>
+          <line x1="4" y1="17" x2="18" y2="17"></line>
+        </svg>
+      </button>
+      <button id="cover-settings-btn" class="icon-btn" type="button" aria-label="Ajustes de lectura" title="Ajustes">
+        <span class="aa-glyph">Aa</span>
+      </button>
+    </div>
+
+    <div class="cover-stage">
+      <button id="cover-open-btn" class="book-cover-card" type="button" aria-label="Abrir libro para leer">
+        <span class="book-spine-sheen" aria-hidden="true"></span>
+        <img id="cover-img" src="./libro/cover.png?v=1" alt="Portada del libro" />
+      </button>
+
+      <div class="cover-info">
+        <h1 id="cover-title" class="cover-title">Cargando…</h1>
+        <p id="cover-author" class="cover-author"></p>
+
+        <div id="cover-progress-wrap" class="cover-progress-wrap hidden">
+          <div class="cover-progress-bar">
+            <div id="cover-progress-fill" class="cover-progress-fill"></div>
+          </div>
+          <p id="cover-progress-label" class="cover-progress-label"></p>
+        </div>
+
+        <button id="cover-read-cta" class="read-cta" type="button">
+          <span id="cover-read-cta-text">Empezar a leer</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+            <polyline points="12 5 19 12 12 19"></polyline>
+          </svg>
+        </button>
+
+        <p id="cover-meta-sub" class="cover-meta-sub"></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- READER VIEW: Continuous vertical reading -->
+  <div id="reader-view" class="reader-view hidden">
+    <header id="reader-topbar" class="reader-topbar" aria-label="Controles de lectura">
+      <button id="back-cover-btn" class="topbar-back" type="button" aria-label="Volver a la portada">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Portada</span>
+      </button>
+      <div id="topbar-chapter" class="topbar-chapter"></div>
+      <div class="topbar-right">
+        <button id="reader-toc-btn" class="icon-btn" type="button" aria-label="Índice de capítulos" title="Índice">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="16" y2="12"></line>
+            <line x1="4" y1="17" x2="18" y2="17"></line>
+          </svg>
+        </button>
+        <button id="reader-settings-btn" class="icon-btn" type="button" aria-label="Ajustes de lectura" title="Ajustes">
+          <span class="aa-glyph">Aa</span>
+        </button>
+      </div>
+    </header>
+
+    <article id="book-content" class="book-content" lang="es"></article>
+
+    <footer id="reader-bottombar" class="reader-bottombar" aria-label="Progreso de lectura">
+      <div class="bottombar-row">
+        <span id="bottom-chapter-name" class="bottom-chapter-name"></span>
+        <span id="bottom-percent" class="bottom-percent">0%</span>
+      </div>
+      <input id="progress-scrubber" class="progress-scrubber" type="range" min="0" max="1000" value="0" aria-label="Desplazar por el libro" />
+    </footer>
+  </div>
+
+  <!-- BACKDROP FOR SHEETS -->
+  <div id="sheet-backdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+
+  <!-- TABLE OF CONTENTS SHEET -->
+  <aside id="toc-sheet" class="bottom-sheet hidden" aria-label="Índice de capítulos">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2>Índice</h2>
+      <button id="toc-close-btn" class="sheet-close" type="button" aria-label="Cerrar índice">Listo</button>
+    </div>
+    <nav id="toc-list" class="toc-list"></nav>
+  </aside>
+
+  <!-- SETTINGS SHEET -->
+  <aside id="settings-sheet" class="bottom-sheet hidden" aria-label="Ajustes de lectura">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2>Lectura</h2>
+      <button id="settings-close-btn" class="sheet-close" type="button" aria-label="Cerrar ajustes">Listo</button>
+    </div>
+
+    <div class="settings-body">
+      <div class="setting-group">
+        <span class="setting-label">Ambiente</span>
+        <div class="theme-picker" role="radiogroup" aria-label="Tema de lectura">
+          <button type="button" class="theme-chip" data-set-theme="light">
+            <span class="swatch swatch-light"></span>
+            <span>Claro</span>
+          </button>
+          <button type="button" class="theme-chip" data-set-theme="sepia">
+            <span class="swatch swatch-sepia"></span>
+            <span>Sepia</span>
+          </button>
+          <button type="button" class="theme-chip" data-set-theme="dark">
+            <span class="swatch swatch-dark"></span>
+            <span>Noche</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <span class="setting-label">Tamaño de letra</span>
+        <div class="stepper-row">
+          <button id="font-dec-btn" type="button" class="stepper-btn" aria-label="Reducir tamaño de letra">A−</button>
+          <span id="font-size-val" class="stepper-val">19 px</span>
+          <button id="font-inc-btn" type="button" class="stepper-btn" aria-label="Aumentar tamaño de letra">A+</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <span class="setting-label">Espacio entre líneas</span>
+        <div class="segmented" role="radiogroup" aria-label="Interlineado">
+          <button type="button" class="seg-btn" data-set-lh="1.55">Compacto</button>
+          <button type="button" class="seg-btn" data-set-lh="1.75">Cómodo</button>
+          <button type="button" class="seg-btn" data-set-lh="1.98">Amplio</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <span class="setting-label">Tipo de letra</span>
+        <div class="segmented" role="radiogroup" aria-label="Tipografía">
+          <button type="button" class="seg-btn" data-set-font="serif">Libro</button>
+          <button type="button" class="seg-btn" data-set-font="sans">Limpia</button>
+        </div>
+      </div>
+
+      <label class="toggle-row">
+        <span>Mostrar portada al abrir</span>
+        <input id="toggle-open-cover" type="checkbox" checked />
+        <span class="toggle-switch" aria-hidden="true"></span>
+      </label>
+    </div>
+  </aside>
+
+  <!-- OPTIONAL PIN OVERLAY (only if book was published with privacy PIN) -->
+  <div id="pin-overlay" class="pin-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+    <div class="pin-card">
+      <div class="pin-icon" aria-hidden="true">🔒</div>
+      <h2 id="pin-title">Libro protegido</h2>
+      <p class="pin-desc">Escribe tu clave para abrir este libro. Solo te la pediremos una vez en este dispositivo.</p>
+      <form id="pin-form" class="pin-form">
+        <input id="pin-input" type="password" inputmode="text" autocomplete="off" placeholder="Tu clave" required />
+        <button type="submit" class="pin-submit">Abrir libro</button>
+      </form>
+      <p id="pin-error" class="pin-error hidden">Clave incorrecta. Intenta de nuevo.</p>
+    </div>
+  </div>
+
+  <!-- PREVIEW BANNER (only shown when testing from /armar/) -->
+  <div id="preview-pill" class="preview-pill hidden">
+    <span>Vista previa</span>
+    <a href="./armar/">Volver a armar</a>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Armar libro — Mi Libro</title>
+  <link rel="icon" type="image/png" href="../icons/favicon.png" />
+  <link rel="stylesheet" href="./armar.css" />
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="app-header">
+      <div>
+        <h1>Armar libro</h1>
+        <p class="subtitle">Convierte tu archivo <strong>.epub</strong> en un libro limpio con su portada lista para leer afuera.</p>
+      </div>
+      <a class="ghost-link" href="../">Abrir libro actual →</a>
+    </header>
+
+    <!-- STEP 1: UPLOAD EPUB -->
+    <section class="card" id="step-upload">
+      <div class="step-badge">1</div>
+      <h2>Elige tu archivo EPUB</h2>
+
+      <label id="dropzone" class="dropzone" for="epub-input">
+        <input id="epub-input" type="file" accept=".epub,application/epub+zip" />
+        <div class="dropzone-icon" aria-hidden="true">📖</div>
+        <div class="dropzone-title" id="dropzone-title">Toca aquí o arrastra un archivo .epub</div>
+        <div class="dropzone-sub" id="dropzone-sub">Se procesa directo en tu navegador, en pocos segundos.</div>
+      </label>
+
+      <div id="parse-status" class="status-box hidden"></div>
+    </section>
+
+    <!-- STEP 2: PREVIEW & CUSTOMIZE -->
+    <section class="card hidden" id="step-preview">
+      <div class="step-badge">2</div>
+      <h2>Así se verá tu libro</h2>
+
+      <div class="preview-grid">
+        <!-- iPhone Home Screen Mockup -->
+        <div class="mockup-box">
+          <span class="mockup-caption">Icono en tu iPhone</span>
+          <div class="iphone-wallpaper">
+            <div class="iphone-icon-slot">
+              <img id="preview-icon-img" alt="Vista previa del icono" />
+              <span id="preview-icon-label" class="iphone-icon-label">Mi Libro</span>
+            </div>
+          </div>
+
+          <div class="framing-toggle" role="radiogroup" aria-label="Estilo del icono">
+            <button type="button" class="chip-btn active" data-framing="contain">Portada completa</button>
+            <button type="button" class="chip-btn" data-framing="cover">Llenar cuadrado</button>
+          </div>
+        </div>
+
+        <!-- Portrait Cover + Book Details -->
+        <div class="details-col">
+          <div class="cover-mini-row">
+            <img id="preview-cover-img" class="cover-mini" alt="Portada del libro" />
+            <div class="cover-mini-actions">
+              <div id="book-stats" class="stats-pills"></div>
+              <label class="secondary-btn file-btn">
+                Cambiar portada
+                <input id="custom-cover-input" type="file" accept="image/*" />
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="input-title">Título del libro</label>
+            <input id="input-title" type="text" placeholder="Título del libro" />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="input-short">Nombre debajo del icono</label>
+              <input id="input-short" type="text" maxlength="16" placeholder="Ej. Hábitos" />
+            </div>
+            <div class="field">
+              <label for="input-author">Autor</label>
+              <input id="input-author" type="text" placeholder="Nombre del autor" />
+            </div>
+          </div>
+
+          <div class="privacy-box">
+            <label class="checkbox-line">
+              <input id="input-use-pin" type="checkbox" />
+              <span><strong>Proteger texto con clave</strong> (opcional)</span>
+            </label>
+            <p class="hint">
+              Si activas una clave, el texto se guarda cifrado y solo tú podrás leerlo (en tu iPhone la escribes una sola vez).
+            </p>
+            <div id="pin-field-wrap" class="field hidden" style="margin-top: 10px;">
+              <label for="input-pin">Tu clave de lectura</label>
+              <input id="input-pin" type="password" autocomplete="new-password" placeholder="Ej. 4 dígitos o una palabra" />
+            </div>
+          </div>
+
+          <div class="preview-actions">
+            <button id="btn-local-preview" type="button" class="secondary-btn">
+              👀 Probar lectura aquí mismo
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: PUBLISH OUTSIDE -->
+    <section class="card hidden" id="step-publish">
+      <div class="step-badge">3</div>
+      <h2>Dejarlo listo afuera</h2>
+
+      <details id="gh-config-details" class="config-details">
+        <summary>
+          <span id="gh-config-summary">Conectar mi cuenta para publicar con 1 botón (solo 1 vez)</span>
+        </summary>
+        <div class="config-body">
+          <p class="hint">
+            La primera vez conectas una llave privada de tu GitHub (se guarda solo en este navegador). Después publicar cada libro nuevo toma 1 solo clic.
+          </p>
+          <ol class="mini-steps">
+            <li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">crear llave en GitHub ↗</a></li>
+            <li>En <strong>Repository access</strong> elige <em>Only select repositories</em> → <strong>mi-libro</strong>.</li>
+            <li>En <strong>Repository permissions → Contents</strong> elige <strong>Read and write</strong>, crea la llave y pégala abajo.</li>
+          </ol>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="gh-owner">Usuario GitHub</label>
+              <input id="gh-owner" type="text" value="karocris-design" />
+            </div>
+            <div class="field">
+              <label for="gh-repo">Repositorio</label>
+              <input id="gh-repo" type="text" value="mi-libro" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="gh-token">Llave privada (Token)</label>
+            <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..." />
+          </div>
+
+          <div class="config-actions">
+            <button id="btn-save-gh" type="button" class="secondary-btn">Guardar y comprobar conexión</button>
+            <span id="gh-check-msg" class="inline-msg"></span>
+          </div>
+        </div>
+      </details>
+
+      <div class="publish-cta-row">
+        <button id="btn-publish" type="button" class="primary-btn">
+          Publicar libro afuera
+        </button>
+        <button id="btn-download-zip" type="button" class="secondary-btn">
+          Descargar paquete (.zip)
+        </button>
+      </div>
+
+      <div id="publish-progress" class="progress-panel hidden">
+        <div class="progress-bar-track">
+          <div id="publish-bar-fill" class="progress-bar-fill"></div>
+        </div>
+        <p id="publish-status-text" class="progress-text"></p>
+      </div>
+
+      <div id="publish-done" class="done-card hidden">
+        <div class="done-title">✅ ¡Tu libro ya está listo afuera!</div>
+        <p class="done-desc">
+          Ábrelo en Safari de tu iPhone y toca <strong>Compartir (↑) → Agregar a pantalla de inicio</strong> para ver la portada como icono y leer directo hacia abajo.
+        </p>
+        <div class="done-actions">
+          <a id="done-open-link" class="primary-btn" href="../">Abrir mi libro →</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="./vendor/jszip.min.js"></script>
+  <script src="./armar.js"></script>
+</body>
+</html>

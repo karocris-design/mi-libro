@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "bookId": "bienvenida-mi-libro-v1",
+  "encrypted": false,
+  "title": "Mi Libro",
+  "shortTitle": "Mi Libro",
+  "author": "Lectura sin distracciones",
+  "wordCount": 265,
+  "readingMinutes": 2,
+  "updatedAt": "2026-12-01T19:30:00Z",
+  "chapters": [
+    {
+      "id": "ch-0",
+      "title": "Solo un libro",
+      "html": "<p>Bienvenido a tu espacio de lectura. Aquí no hay tiendas, ni estanterías infinitas, ni recomendaciones que estorben: solo tú y el libro que estás leyendo ahora mismo.</p><p>Desliza hacia abajo con calma, a tu ritmo. Cada vez que cierras la app, recordamos el punto exacto donde te quedaste para que la próxima vez retomes sin buscar nada.</p><p>Prueba tocar una vez el texto en cualquier parte para mostrar u ocultar los controles discretos de arriba y abajo.</p>"
+    },
+    {
+      "id": "ch-1",
+      "title": "Acomódalo a tu vista",
+      "html": "<p>En el botón <strong>Aa</strong> puedes elegir cómo te resulta más cómodo leer:</p><ul><li><strong>Claro</strong>, para el día con fondo tipo papel suave.</li><li><strong>Sepia</strong>, cálido y descansado para lecturas largas.</li><li><strong>Noche</strong>, oscuro suave que no lastima los ojos antes de dormir.</li></ul><p>También puedes ajustar el tamaño de la letra, el espacio entre líneas y elegir entre tipografía clásica de libro o letra limpia moderna. Y si cambias el tamaño de la letra, no pierdes el párrafo donde ibas.</p>"
+    },
+    {
+      "id": "ch-2",
+      "title": "Cómo poner tu primer libro EPUB",
+      "html": "<p>Cuando quieras cargar tu propio libro en formato <strong>.epub</strong>, entra a la interfaz alterna <strong>Armar libro</strong> (en <code>/armar/</code>).</p><p>Ahí eliges tu archivo <code>.epub</code>, ves cómo queda su portada convertida en icono para tu iPhone y tocas <strong>Publicar libro afuera</strong>. En unos segundos este espacio tendrá la portada real y el texto completo de tu libro, listo para leer incluso sin internet.</p><blockquote>Un buen libro no necesita una biblioteca entera alrededor; solo un lugar tranquilo donde abrirse.</blockquote>"
+    }
+  ]
+}

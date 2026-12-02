@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mi-libro-v1';
+const CACHE_NAME = 'mi-libro-v1796170379986';
 
 const CORE_ASSETS = [
   './',

@@ -173,6 +173,37 @@
         <input id="toggle-open-cover" type="checkbox" checked />
         <span class="toggle-switch" aria-hidden="true"></span>
       </label>
+
+      <div class="sync-section" id="sync-section">
+        <div class="sync-header">
+          <span class="setting-label">Sincronizar iPhone y Mac</span>
+          <span id="sync-badge" class="sync-badge">Solo este dispositivo</span>
+        </div>
+
+        <div id="sync-connected-box" class="sync-connected-box hidden">
+          <p id="sync-last-text" class="sync-hint">Tu progreso se guarda automáticamente entre dispositivos.</p>
+          <div class="sync-actions">
+            <button id="sync-now-btn" type="button" class="sync-btn">Sincronizar ahora</button>
+            <button id="sync-edit-btn" type="button" class="sync-btn-ghost">Cambiar llave</button>
+          </div>
+        </div>
+
+        <div id="sync-form-box" class="sync-form-box">
+          <p class="sync-hint">
+            Pega la misma llave de GitHub que usas en <strong>/armar/</strong> (solo 1 vez por dispositivo) para continuar leyendo justo donde te quedaste.
+          </p>
+          <div class="sync-form-row">
+            <input id="sync-token-input" class="sync-input" type="password" autocomplete="off" placeholder="github_pat_..." aria-label="Llave privada de GitHub" />
+            <button id="sync-save-btn" type="button" class="sync-btn">Conectar</button>
+          </div>
+          <div id="sync-edit-actions" class="sync-edit-actions hidden">
+            <button id="sync-cancel-btn" type="button" class="sync-btn-ghost">Cancelar</button>
+            <button id="sync-disconnect-btn" type="button" class="sync-btn-danger">Desconectar</button>
+          </div>
+        </div>
+
+        <p id="sync-msg" class="sync-msg hidden"></p>
+      </div>
     </div>
   </aside>
 
@@ -195,6 +226,9 @@
     <span>Vista previa</span>
     <a href="./armar/">Volver a armar</a>
   </div>
+
+  <!-- SUBTLE SYNC TOAST -->
+  <div id="sync-toast" class="sync-toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./app.js"></script>
 </body>

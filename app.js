@@ -6,6 +6,11 @@
   const PREFS_KEY = 'mi_libro_prefs_v1';
   const PROGRESS_PREFIX = 'mi_libro_progress_';
   const PIN_CACHE_KEY = 'mi_libro_saved_pin_v1';
+  const GH_CONFIG_KEY = 'mi_libro_gh_config_v1';
+  const SYNC_BRANCH = 'sync';
+  const SYNC_FILE = 'progress.json';
+  const DEFAULT_GH_OWNER = 'karocris-design';
+  const DEFAULT_GH_REPO = 'mi-libro';
   const PREVIEW_DB = 'mi_libro_preview_db';
   const PREVIEW_STORE = 'preview';
 
@@ -31,9 +36,24 @@
     hudVisible: true,
     activeChapterIdx: 0,
     isScrubbing: false,
+    suppressProgressSave: false,
     lastScrollY: 0,
     saveTimer: null,
-    isPreview: new URLSearchParams(window.location.search).get('preview') === '1'
+    toastTimer: null,
+    isPreview: new URLSearchParams(window.location.search).get('preview') === '1',
+    sync: {
+      owner: DEFAULT_GH_OWNER,
+      repo: DEFAULT_GH_REPO,
+      token: '',
+      remoteSha: null,
+      remoteData: null,
+      dirty: false,
+      inFlight: false,
+      pushTimer: null,
+      lastSyncedAt: 0,
+      lastPullAt: 0,
+      editing: false
+    }
   };
 
   const $ = (id) => document.getElementById(id);
@@ -76,6 +96,20 @@
     fontIncBtn: $('font-inc-btn'),
     fontSizeVal: $('font-size-val'),
     toggleOpenCover: $('toggle-open-cover'),
+    syncSection: $('sync-section'),
+    syncBadge: $('sync-badge'),
+    syncConnectedBox: $('sync-connected-box'),
+    syncLastText: $('sync-last-text'),
+    syncNowBtn: $('sync-now-btn'),
+    syncEditBtn: $('sync-edit-btn'),
+    syncFormBox: $('sync-form-box'),
+    syncTokenInput: $('sync-token-input'),
+    syncSaveBtn: $('sync-save-btn'),
+    syncEditActions: $('sync-edit-actions'),
+    syncCancelBtn: $('sync-cancel-btn'),
+    syncDisconnectBtn: $('sync-disconnect-btn'),
+    syncMsg: $('sync-msg'),
+    syncToast: $('sync-toast'),
     pinOverlay: $('pin-overlay'),
     pinForm: $('pin-form'),
     pinInput: $('pin-input'),
@@ -154,13 +188,328 @@
     }
   }
 
-  function saveProgress(data) {
+  function saveProgress(data, { fromRemote = false } = {}) {
+    const entry = fromRemote
+      ? { ...data }
+      : {
+          chapterIdx: data.chapterIdx || 0,
+          blockIdx: data.blockIdx || 0,
+          offsetInBlock: Number((data.offsetInBlock || 0).toFixed(4)),
+          percent: Number((data.percent || 0).toFixed(2)),
+          updatedAt: Date.now(),
+          device: detectDeviceName()
+        };
     try {
-      localStorage.setItem(progressKey(), JSON.stringify({
-        ...data,
-        updatedAt: Date.now()
-      }));
+      localStorage.setItem(progressKey(), JSON.stringify(entry));
     } catch {}
+    if (!fromRemote && !state.isPreview) {
+      scheduleCloudPush();
+    }
+    return entry;
+  }
+
+  // ---------- Cross-Device Sync (GitHub `sync` branch) ----------
+
+  function detectDeviceName() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone/i.test(ua)) return 'iPhone';
+    if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/Macintosh|Mac OS X/i.test(ua)) return 'Mac';
+    if (/Android/i.test(ua)) return 'Android';
+    if (/Windows/i.test(ua)) return 'Windows';
+    return 'otro dispositivo';
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToUtf8(b64) {
+    const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function showSyncToast(text) {
+    if (!els.syncToast) return;
+    els.syncToast.textContent = text;
+    els.syncToast.classList.remove('hidden');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      els.syncToast.classList.add('hidden');
+    }, 3000);
+  }
+
+  function setSyncMsg(text, kind = '') {
+    if (!els.syncMsg) return;
+    if (!text) {
+      els.syncMsg.textContent = '';
+      els.syncMsg.className = 'sync-msg hidden';
+      return;
+    }
+    els.syncMsg.textContent = text;
+    els.syncMsg.className = `sync-msg${kind ? ` ${kind}` : ''}`;
+  }
+
+  function loadSyncConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(GH_CONFIG_KEY) || '{}');
+      state.sync.owner = saved.owner || DEFAULT_GH_OWNER;
+      state.sync.repo = saved.repo || DEFAULT_GH_REPO;
+      state.sync.token = saved.token || '';
+    } catch {
+      state.sync.owner = DEFAULT_GH_OWNER;
+      state.sync.repo = DEFAULT_GH_REPO;
+      state.sync.token = '';
+    }
+    refreshSyncUI();
+  }
+
+  function saveSyncToken(newToken) {
+    let existing = {};
+    try {
+      existing = JSON.parse(localStorage.getItem(GH_CONFIG_KEY) || '{}');
+    } catch {}
+    const merged = {
+      owner: existing.owner || DEFAULT_GH_OWNER,
+      repo: existing.repo || DEFAULT_GH_REPO,
+      branch: existing.branch || 'main',
+      ...existing,
+      token: newToken
+    };
+    state.sync.owner = merged.owner;
+    state.sync.repo = merged.repo;
+    state.sync.token = merged.token;
+    try {
+      localStorage.setItem(GH_CONFIG_KEY, JSON.stringify(merged));
+    } catch {}
+    refreshSyncUI();
+  }
+
+  function formatLastSynced(ts) {
+    if (!ts) return 'Tu progreso se guarda automáticamente entre iPhone y Mac.';
+    const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (diffSec < 15) return 'Sincronizado hace un momento.';
+    if (diffSec < 60) return `Sincronizado hace ${diffSec} s.`;
+    const mins = Math.round(diffSec / 60);
+    if (mins < 60) return `Sincronizado hace ${mins} min.`;
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `Última sincronización: ${hh}:${mm}.`;
+  }
+
+  function refreshSyncUI() {
+    if (!els.syncSection) return;
+    const connected = Boolean(state.sync.token);
+
+    els.syncBadge.textContent = connected ? 'Activa' : 'Solo este dispositivo';
+    els.syncBadge.classList.toggle('connected', connected);
+
+    if (connected && !state.sync.editing) {
+      els.syncConnectedBox.classList.remove('hidden');
+      els.syncFormBox.classList.add('hidden');
+      els.syncLastText.textContent = formatLastSynced(state.sync.lastSyncedAt);
+    } else {
+      els.syncConnectedBox.classList.add('hidden');
+      els.syncFormBox.classList.remove('hidden');
+      els.syncEditActions.classList.toggle('hidden', !connected);
+      els.syncTokenInput.value = '';
+    }
+  }
+
+  async function ghSyncFetch(path, options = {}) {
+    const res = await fetch(`https://api.github.com${path}`, {
+      cache: 'no-store',
+      ...options,
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': `Bearer ${state.sync.token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.headers || {})
+      }
+    });
+    if (!res.ok) {
+      let detail = `Error ${res.status}`;
+      try {
+        const j = await res.json();
+        if (j?.message) detail = j.message;
+      } catch {}
+      const err = new Error(detail);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  }
+
+  async function fetchRemoteSyncFile() {
+    const { owner, repo } = state.sync;
+    const file = await ghSyncFetch(
+      `/repos/${owner}/${repo}/contents/${SYNC_FILE}?ref=${encodeURIComponent(SYNC_BRANCH)}&_=${Date.now()}`
+    );
+    let parsed = { version: 1, books: {} };
+    try {
+      const text = base64ToUtf8(file.content);
+      const obj = JSON.parse(text);
+      if (obj && typeof obj === 'object') {
+        parsed = { version: 1, books: obj.books && typeof obj.books === 'object' ? obj.books : {} };
+      }
+    } catch {}
+    state.sync.remoteSha = file.sha;
+    state.sync.remoteData = parsed;
+    return { sha: file.sha, data: parsed };
+  }
+
+  function mergeSyncBooks(remoteData, bookId, localEntry) {
+    const books = { ...(remoteData?.books || {}) };
+    const remoteEntry = books[bookId];
+    if (localEntry && (!remoteEntry || (localEntry.updatedAt || 0) >= (remoteEntry.updatedAt || 0))) {
+      books[bookId] = {
+        chapterIdx: localEntry.chapterIdx || 0,
+        blockIdx: localEntry.blockIdx || 0,
+        offsetInBlock: Number((localEntry.offsetInBlock || 0).toFixed(4)),
+        percent: Number((localEntry.percent || 0).toFixed(2)),
+        updatedAt: localEntry.updatedAt || Date.now(),
+        device: localEntry.device || detectDeviceName()
+      };
+    }
+    return { version: 1, books };
+  }
+
+  async function pushRemoteSync(localEntry, { keepalive = false } = {}) {
+    if (!state.sync.token || !state.book || state.isPreview || !localEntry) return false;
+    const { owner, repo } = state.sync;
+    const bookId = state.book.bookId || 'default';
+
+    const sendPut = async (sha, dataObj) => {
+      const payload = {
+        message: `Sync progreso (${localEntry.device || detectDeviceName()})`,
+        branch: SYNC_BRANCH,
+        content: utf8ToBase64(JSON.stringify(dataObj))
+      };
+      if (sha) payload.sha = sha;
+      const result = await ghSyncFetch(`/repos/${owner}/${repo}/contents/${SYNC_FILE}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+        keepalive
+      });
+      state.sync.remoteSha = result?.content?.sha || sha;
+      state.sync.remoteData = dataObj;
+      state.sync.lastSyncedAt = Date.now();
+      state.sync.dirty = false;
+      refreshSyncUI();
+      return true;
+    };
+
+    if (!state.sync.remoteSha) {
+      if (keepalive) return false;
+      await fetchRemoteSyncFile();
+    }
+
+    const merged = mergeSyncBooks(state.sync.remoteData, bookId, localEntry);
+    try {
+      return await sendPut(state.sync.remoteSha, merged);
+    } catch (err) {
+      if (!keepalive && (err?.status === 409 || err?.status === 422)) {
+        const fresh = await fetchRemoteSyncFile();
+        const remerged = mergeSyncBooks(fresh.data, bookId, localEntry);
+        return await sendPut(fresh.sha, remerged);
+      }
+      throw err;
+    }
+  }
+
+  function positionsDiffer(a, b) {
+    if (!a || !b) return true;
+    if ((a.chapterIdx || 0) !== (b.chapterIdx || 0)) return true;
+    if (Math.abs((a.blockIdx || 0) - (b.blockIdx || 0)) >= 1) return true;
+    if (Math.abs((a.percent || 0) - (b.percent || 0)) > 0.35) return true;
+    return false;
+  }
+
+  function applyRemoteProgress(remoteEntry) {
+    const prevLocal = loadProgress();
+    saveProgress(remoteEntry, { fromRemote: true });
+    refreshCoverProgress();
+
+    if (state.inReader && positionsDiffer(remoteEntry, prevLocal)) {
+      clearTimeout(state.saveTimer);
+      state.suppressProgressSave = true;
+      scrollToAnchor(remoteEntry, false);
+      updateReadingMetrics();
+      setTimeout(() => {
+        state.suppressProgressSave = false;
+      }, 450);
+
+      const pct = Math.round(remoteEntry.percent || 0);
+      const from = remoteEntry.device ? ` desde tu ${remoteEntry.device}` : '';
+      showSyncToast(`Retomado${from} · ${pct}%`);
+    }
+  }
+
+  async function syncProgress({ reason = 'auto', silent = true } = {}) {
+    if (!state.sync.token || !state.book || state.isPreview) return false;
+    if (state.sync.inFlight) return false;
+    if (reason === 'resume' && Date.now() - state.sync.lastPullAt < 8000) return false;
+
+    state.sync.inFlight = true;
+    state.sync.lastPullAt = Date.now();
+    try {
+      const { data } = await fetchRemoteSyncFile();
+      const bookId = state.book.bookId || 'default';
+      const remoteEntry = data.books?.[bookId] || null;
+      const localEntry = loadProgress();
+
+      const remoteTs = remoteEntry?.updatedAt || 0;
+      const localTs = localEntry?.updatedAt || 0;
+
+      if (remoteEntry && remoteTs > localTs + 1500) {
+        applyRemoteProgress(remoteEntry);
+        state.sync.lastSyncedAt = Date.now();
+        state.sync.dirty = false;
+        refreshSyncUI();
+      } else if (localEntry && (localTs > remoteTs + 1500 || state.sync.dirty)) {
+        await pushRemoteSync(localEntry, { keepalive: false });
+      } else {
+        state.sync.lastSyncedAt = Date.now();
+        state.sync.dirty = false;
+        refreshSyncUI();
+      }
+
+      if (!silent) {
+        setSyncMsg('✓ Progreso sincronizado', 'ok');
+      }
+      return true;
+    } catch (err) {
+      if (!silent) {
+        setSyncMsg(`No se pudo sincronizar: ${err?.message || 'revisa tu conexión'}`, 'err');
+      }
+      return false;
+    } finally {
+      state.sync.inFlight = false;
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (!state.sync.token || state.isPreview) return;
+    state.sync.dirty = true;
+    clearTimeout(state.sync.pushTimer);
+    state.sync.pushTimer = setTimeout(() => {
+      flushCloudPush({ keepalive: false });
+    }, 4000);
+  }
+
+  function flushCloudPush({ keepalive = false } = {}) {
+    clearTimeout(state.sync.pushTimer);
+    if (!state.sync.dirty || !state.sync.token || !state.book || state.isPreview) return;
+    const localEntry = loadProgress();
+    if (!localEntry) return;
+    pushRemoteSync(localEntry, { keepalive }).catch(() => {});
   }
 
   // ---------- Crypto (Optional PIN Protection) ----------
@@ -318,7 +667,11 @@
 
     const saved = loadProgress();
     if (!state.prefs.openOnCover && saved && saved.percent > 0 && !state.isPreview) {
-      openReader(false);
+      openReader(true);
+    }
+
+    if (!state.isPreview && state.sync.token) {
+      syncProgress({ reason: 'load', silent: true });
     }
   }
 
@@ -489,10 +842,12 @@
       els.bottomChapterName.textContent = chTitle;
       updateTocActive(anchor.chapterIdx);
 
-      clearTimeout(state.saveTimer);
-      state.saveTimer = setTimeout(() => {
-        saveProgress(anchor);
-      }, 280);
+      if (!state.suppressProgressSave) {
+        clearTimeout(state.saveTimer);
+        state.saveTimer = setTimeout(() => {
+          saveProgress(anchor);
+        }, 280);
+      }
     }
   }
 
@@ -506,6 +861,7 @@
 
   function openReader(restoreSaved = true) {
     state.inReader = true;
+    if (restoreSaved) state.suppressProgressSave = true;
     els.coverView.classList.add('hidden');
     els.readerView.classList.remove('hidden');
     els.topProgressTrack.classList.remove('hidden');
@@ -522,13 +878,21 @@
       }
       state.lastScrollY = window.scrollY;
       updateReadingMetrics();
+      if (restoreSaved) {
+        setTimeout(() => {
+          state.suppressProgressSave = false;
+        }, 450);
+      }
     });
   }
 
   function showCover() {
     if (state.inReader) {
-      const anchor = captureReadingAnchor();
-      if (anchor) saveProgress(anchor);
+      if (!state.suppressProgressSave && state.sync.dirty) {
+        const anchor = captureReadingAnchor();
+        if (anchor) saveProgress(anchor);
+      }
+      flushCloudPush({ keepalive: false });
     }
     state.inReader = false;
     els.readerView.classList.add('hidden');
@@ -559,6 +923,9 @@
     els.tocSheet.classList.add('hidden');
     els.settingsSheet.classList.add('hidden');
     sheetEl.classList.remove('hidden');
+    if (sheetEl === els.settingsSheet) {
+      refreshSyncUI();
+    }
   }
 
   function closeSheets() {
@@ -682,12 +1049,108 @@
       savePrefs();
     });
 
-    // Save progress immediately when app goes to background on iOS
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && state.inReader) {
+    // Cross-device sync controls inside Settings
+    if (els.syncSaveBtn) {
+      els.syncSaveBtn.addEventListener('click', async () => {
+        const token = els.syncTokenInput.value.trim();
+        if (!token) {
+          setSyncMsg('Pega tu llave privada de GitHub primero.', 'err');
+          els.syncTokenInput.focus();
+          return;
+        }
+        els.syncSaveBtn.disabled = true;
+        setSyncMsg('Comprobando llave…');
+        const prevToken = state.sync.token;
+        state.sync.token = token;
+        try {
+          const info = await ghSyncFetch(`/repos/${state.sync.owner}/${state.sync.repo}`);
+          if (info.permissions && info.permissions.push === false) {
+            throw new Error('La llave solo tiene permiso de lectura. Activa "Contents: Read and write".');
+          }
+          state.sync.editing = false;
+          state.sync.remoteSha = null;
+          saveSyncToken(token);
+          await syncProgress({ reason: 'connect', silent: false });
+        } catch (err) {
+          state.sync.token = prevToken;
+          setSyncMsg(`No se pudo conectar: ${err?.message || 'revisa tu llave'}`, 'err');
+        } finally {
+          els.syncSaveBtn.disabled = false;
+          refreshSyncUI();
+        }
+      });
+    }
+
+    if (els.syncNowBtn) {
+      els.syncNowBtn.addEventListener('click', async () => {
+        els.syncNowBtn.disabled = true;
+        setSyncMsg('Sincronizando…');
+        try {
+          if (state.inReader && !state.suppressProgressSave) {
+            const anchor = captureReadingAnchor();
+            if (anchor && positionsDiffer(anchor, loadProgress())) {
+              saveProgress(anchor);
+            }
+          }
+          await syncProgress({ reason: 'manual', silent: false });
+        } finally {
+          els.syncNowBtn.disabled = false;
+          refreshSyncUI();
+        }
+      });
+    }
+
+    if (els.syncEditBtn) {
+      els.syncEditBtn.addEventListener('click', () => {
+        state.sync.editing = true;
+        setSyncMsg('');
+        refreshSyncUI();
+        els.syncTokenInput.focus();
+      });
+    }
+
+    if (els.syncCancelBtn) {
+      els.syncCancelBtn.addEventListener('click', () => {
+        state.sync.editing = false;
+        setSyncMsg('');
+        refreshSyncUI();
+      });
+    }
+
+    if (els.syncDisconnectBtn) {
+      els.syncDisconnectBtn.addEventListener('click', () => {
+        state.sync.editing = false;
+        state.sync.remoteSha = null;
+        state.sync.remoteData = null;
+        state.sync.dirty = false;
+        state.sync.lastSyncedAt = 0;
+        saveSyncToken('');
+        setSyncMsg('Sincronización desconectada en este dispositivo.');
+      });
+    }
+
+    // Save & sync immediately when app backgrounds or returns to foreground on iOS/Mac
+    const flushOnExit = () => {
+      if (state.inReader && !state.suppressProgressSave) {
         const anchor = captureReadingAnchor();
-        if (anchor) saveProgress(anchor);
+        if (anchor && positionsDiffer(anchor, loadProgress())) {
+          saveProgress(anchor);
+        }
       }
+      flushCloudPush({ keepalive: true });
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushOnExit();
+      } else if (document.visibilityState === 'visible') {
+        syncProgress({ reason: 'resume', silent: true });
+      }
+    });
+
+    window.addEventListener('pagehide', flushOnExit);
+    window.addEventListener('online', () => {
+      syncProgress({ reason: 'online', silent: true });
     });
 
     // Keyboard escape to close sheets
@@ -707,6 +1170,7 @@
   // ---------- Init ----------
 
   loadPrefs();
+  loadSyncConfig();
   bindEvents();
   registerSW();
   loadBook().catch((err) => {
